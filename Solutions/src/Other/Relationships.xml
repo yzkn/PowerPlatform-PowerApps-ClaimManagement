@@ -1,0 +1,36 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<EntityRelationships xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <EntityRelationship Name="business_unit_ya_claim" />
+  <EntityRelationship Name="business_unit_ya_project" />
+  <EntityRelationship Name="business_unit_ya_proposition" />
+  <EntityRelationship Name="business_unit_ya_task" />
+  <EntityRelationship Name="lk_ya_claim_createdby" />
+  <EntityRelationship Name="lk_ya_claim_modifiedby" />
+  <EntityRelationship Name="lk_ya_project_createdby" />
+  <EntityRelationship Name="lk_ya_project_modifiedby" />
+  <EntityRelationship Name="lk_ya_proposition_createdby" />
+  <EntityRelationship Name="lk_ya_proposition_modifiedby" />
+  <EntityRelationship Name="lk_ya_task_createdby" />
+  <EntityRelationship Name="lk_ya_task_modifiedby" />
+  <EntityRelationship Name="owner_ya_claim" />
+  <EntityRelationship Name="owner_ya_project" />
+  <EntityRelationship Name="owner_ya_proposition" />
+  <EntityRelationship Name="owner_ya_task" />
+  <EntityRelationship Name="team_ya_claim" />
+  <EntityRelationship Name="team_ya_project" />
+  <EntityRelationship Name="team_ya_proposition" />
+  <EntityRelationship Name="team_ya_task" />
+  <EntityRelationship Name="user_ya_claim" />
+  <EntityRelationship Name="user_ya_project" />
+  <EntityRelationship Name="user_ya_proposition" />
+  <EntityRelationship Name="user_ya_task" />
+  <EntityRelationship Name="ya_Claim_Account_Account" />
+  <EntityRelationship Name="ya_Claim_Approver_SystemUser" />
+  <EntityRelationship Name="ya_Claim_Contact_Contact" />
+  <EntityRelationship Name="ya_Claim_Personnel_SystemUser" />
+  <EntityRelationship Name="ya_Claim_ya_Project_ya_Project" />
+  <EntityRelationship Name="ya_Claim_ya_Proposition_ya_Proposition" />
+  <EntityRelationship Name="ya_Project_ya_Proposition_ya_Proposition" />
+  <EntityRelationship Name="ya_Task_Personnel_SystemUser" />
+  <EntityRelationship Name="ya_Task_ya_Project_ya_Project" />
+</EntityRelationships>

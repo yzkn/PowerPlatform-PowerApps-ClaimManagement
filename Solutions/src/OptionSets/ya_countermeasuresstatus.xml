@@ -1,0 +1,109 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<optionset Name="ya_countermeasuresstatus" localizedName="対応ステータス" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <OptionSetType>picklist</OptionSetType>
+  <IsGlobal>1</IsGlobal>
+  <IntroducedVersion>1.0.0.0</IntroducedVersion>
+  <IsCustomizable>1</IsCustomizable>
+  <ExternalTypeName></ExternalTypeName>
+  <displaynames>
+    <displayname description="対応ステータス" languagecode="1041" />
+  </displaynames>
+  <options>
+    <option value="128240000" ExternalValue="" Color="#ffffcc">
+      <labels>
+        <label description="新規" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+    <option value="128240001" ExternalValue="" Color="#ffff99">
+      <labels>
+        <label description="受付済" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+    <option value="128240002" ExternalValue="" Color="#ffff00">
+      <labels>
+        <label description="一次回答済" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+    <option value="128240003" ExternalValue="" Color="#ccffcc">
+      <labels>
+        <label description="調査中" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+    <option value="128240004" ExternalValue="" Color="#99ff99">
+      <labels>
+        <label description="対応中" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+    <option value="128240005" ExternalValue="" Color="#00ff00">
+      <labels>
+        <label description="確認中" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+    <option value="128240006" ExternalValue="" Color="#00bbff">
+      <labels>
+        <label description="レビュー中" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+    <option value="128240007" ExternalValue="" Color="#00aaff">
+      <labels>
+        <label description="レビュー済" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+    <option value="128240008" ExternalValue="" Color="#0099ff">
+      <labels>
+        <label description="回答済" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+    <option value="128240009" ExternalValue="" Color="#ffc0c0">
+      <labels>
+        <label description="保留" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+    <option value="128240010" ExternalValue="" Color="#ff0000">
+      <labels>
+        <label description="削除" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+    <option value="128240011" ExternalValue="" Color="#0000ff">
+      <labels>
+        <label description="クローズ" languagecode="1041" />
+      </labels>
+      <Descriptions>
+        <Description description="" languagecode="1041" />
+      </Descriptions>
+    </option>
+  </options>
+</optionset>

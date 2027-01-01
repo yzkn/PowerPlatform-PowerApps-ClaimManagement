@@ -1,0 +1,277 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_shareddataverse_tokunaga"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      },
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedoffice365_tokunaga"
+        },
+        "api": {
+          "name": "shared_office365"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "Tokunaga 管理者のメール (ya_tokunaga_adminmail)": {
+          "defaultValue": "なし",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_tokunaga_adminmail",
+            "description": "フローが失敗したときの通知の宛先。担当者にも所有者にも送れない承認の結果の通知にも使う。「なし」にすると通知しない"
+          }
+        }
+      },
+      "triggers": {
+        "対応ステータスが変わったとき": {
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "SubscribeWebhookTrigger",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "subscriptionRequest/message": 4,
+              "subscriptionRequest/entityname": "ya_claim",
+              "subscriptionRequest/scope": 4,
+              "subscriptionRequest/filteringattributes": "ya_countermeasuresstatus",
+              "subscriptionRequest/filterexpression": "(ya_countermeasuresstatus eq 128240011 and ya_completedon eq null) or (ya_countermeasuresstatus ne 128240011 and ya_completedon ne null) or (ya_countermeasuresstatus ne 128240006 and ya_approvalresult eq 128240000)"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "actions": {
+        "クレームの完了日と承認の取り下げの記録の処理": {
+          "runAfter": {},
+          "type": "Scope",
+          "actions": {
+            "クローズしたとき": {
+              "runAfter": {},
+              "type": "If",
+              "expression": {
+                "equals": [
+                  "@triggerOutputs()?['body/ya_countermeasuresstatus']",
+                  128240011
+                ]
+              },
+              "actions": {
+                "完了日が空のとき": {
+                  "runAfter": {},
+                  "type": "If",
+                  "expression": {
+                    "equals": [
+                      "@empty(triggerOutputs()?['body/ya_completedon'])",
+                      true
+                    ]
+                  },
+                  "actions": {
+                    "完了日を記録する": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "UpdateOnlyRecord",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_claims",
+                          "recordId": "@triggerOutputs()?['body/ya_claimid']",
+                          "item/ya_completedon": "@formatDateTime(convertTimeZone(utcNow(), 'UTC', 'Tokyo Standard Time'), 'yyyy-MM-dd')"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  },
+                  "else": {
+                    "actions": {}
+                  }
+                }
+              },
+              "else": {
+                "actions": {
+                  "完了日が残っているとき": {
+                    "runAfter": {},
+                    "type": "If",
+                    "expression": {
+                      "and": [
+                        {
+                          "equals": [
+                            "@empty(triggerOutputs()?['body/ya_completedon'])",
+                            false
+                          ]
+                        },
+                        {
+                          "not": {
+                            "equals": [
+                              "@triggerOutputs()?['body/ya_countermeasuresstatus']",
+                              128240010
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "actions": {
+                      "完了日を消す": {
+                        "runAfter": {},
+                        "type": "OpenApiConnection",
+                        "inputs": {
+                          "host": {
+                            "connectionName": "shared_commondataserviceforapps",
+                            "operationId": "UpdateOnlyRecord",
+                            "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                          },
+                          "parameters": {
+                            "entityName": "ya_claims",
+                            "recordId": "@triggerOutputs()?['body/ya_claimid']",
+                            "item/ya_completedon": "@null"
+                          },
+                          "authentication": "@parameters('$authentication')"
+                        }
+                      }
+                    },
+                    "else": {
+                      "actions": {}
+                    }
+                  }
+                }
+              }
+            },
+            "承認を取り下げたとき": {
+              "runAfter": {
+                "クローズしたとき": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "and": [
+                  {
+                    "not": {
+                      "equals": [
+                        "@triggerOutputs()?['body/ya_countermeasuresstatus']",
+                        128240006
+                      ]
+                    }
+                  },
+                  {
+                    "equals": [
+                      "@triggerOutputs()?['body/ya_approvalresult']",
+                      128240000
+                    ]
+                  }
+                ]
+              },
+              "actions": {
+                "取り下げを記録する": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "UpdateOnlyRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_claims",
+                      "recordId": "@triggerOutputs()?['body/ya_claimid']",
+                      "item/ya_approvalresult": 128240004,
+                      "item/ya_approvalrequestid": ""
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            }
+          }
+        },
+        "失敗したときの処理": {
+          "runAfter": {
+            "クレームの完了日と承認の取り下げの記録の処理": [
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "管理者のメールがあるとき": {
+              "runAfter": {},
+              "type": "If",
+              "expression": {
+                "contains": [
+                  "@parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')",
+                  "@@"
+                ]
+              },
+              "actions": {
+                "管理者に通知する": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                    },
+                    "parameters": {
+                      "emailMessage/To": "@parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')",
+                      "emailMessage/Subject": "[Tokunaga] クレームの完了日または承認の取り下げの記録に失敗しました",
+                      "emailMessage/Body": "<p>フロー「クレームの完了日と承認の取り下げの記録」の実行に失敗しました。</p><p><a href=\"https://make.powerautomate.com/environments/@{workflow()?['tags']?['environmentName']}/flows/@{workflow()?['name']}/runs/@{workflow()?['run']?['name']}\">実行の詳細</a></p>"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "失敗で終了する": {
+              "runAfter": {
+                "管理者のメールがあるとき": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "message": "クレームの完了日または承認の取り下げの記録に失敗しました"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "templateName": null
+  },
+  "schemaVersion": "1.0.0.0"
+}
