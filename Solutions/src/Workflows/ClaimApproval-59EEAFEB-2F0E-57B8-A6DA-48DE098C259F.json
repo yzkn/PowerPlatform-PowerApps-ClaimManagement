@@ -1,0 +1,925 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_shareddataverse_tokunaga"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      },
+      "shared_approvals": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedapprovals_tokunaga"
+        },
+        "api": {
+          "name": "shared_approvals"
+        }
+      },
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedoffice365_tokunaga"
+        },
+        "api": {
+          "name": "shared_office365"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "Tokunaga 管理者のメール (ya_tokunaga_adminmail)": {
+          "defaultValue": "なし",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_tokunaga_adminmail",
+            "description": "フローが失敗したときの通知の宛先。担当者にも所有者にも送れない承認の結果の通知にも使う。「なし」にすると通知しない"
+          }
+        }
+      },
+      "triggers": {
+        "レビュー中になったとき": {
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "SubscribeWebhookTrigger",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "subscriptionRequest/message": 4,
+              "subscriptionRequest/entityname": "ya_claim",
+              "subscriptionRequest/scope": 4,
+              "subscriptionRequest/filteringattributes": "ya_countermeasuresstatus",
+              "subscriptionRequest/filterexpression": "ya_countermeasuresstatus eq 128240006"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "actions": {
+        "クレームの対応の承認の処理": {
+          "runAfter": {},
+          "type": "Scope",
+          "actions": {
+            "クレーム": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "GetItem",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_claims",
+                  "recordId": "@triggerOutputs()?['body/ya_claimid']",
+                  "$expand": "ya_Approver($select=fullname,internalemailaddress,isdisabled),ya_Personnel($select=internalemailaddress,isdisabled),owninguser($select=internalemailaddress,isdisabled)"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "レビュー中でなくなっていたとき": {
+              "runAfter": {
+                "クレーム": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "not": {
+                  "equals": [
+                    "@outputs('クレーム')?['body']?['ya_countermeasuresstatus']",
+                    128240006
+                  ]
+                }
+              },
+              "actions": {
+                "承認を求めずに終わる": {
+                  "runAfter": {},
+                  "type": "Terminate",
+                  "inputs": {
+                    "runStatus": "Succeeded"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "承認待ちを記録する": {
+              "runAfter": {
+                "レビュー中でなくなっていたとき": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "UpdateOnlyRecord",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_claims",
+                  "recordId": "@triggerOutputs()?['body/ya_claimid']",
+                  "item/ya_approvalresult": 128240000,
+                  "item/ya_approvalcomment": "",
+                  "item/ya_approvedon": "@null",
+                  "item/ya_approvalrequestid": "@workflow()?['run']?['name']"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "承認者がいないとき": {
+              "runAfter": {
+                "承認待ちを記録する": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "not": {
+                  "equals": [
+                    "@and(not(empty(outputs('クレーム')?['body']?['ya_Approver']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['ya_Approver']?['isdisabled'], true)))",
+                    true
+                  ]
+                }
+              },
+              "actions": {
+                "承認者なしを記録する": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "UpdateOnlyRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_claims",
+                      "recordId": "@triggerOutputs()?['body/ya_claimid']",
+                      "item/ya_approvalresult": 128240003,
+                      "item/ya_approvalcomment": "承認者が指定されていないか、メールアドレスが無いか、無効なユーザーです。「対応承認者」を確認して、もう一度「レビュー中」にしてください。",
+                      "item/ya_approvedon": "@utcNow()",
+                      "item/ya_countermeasuresstatus": 128240004
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "承認者なしのメモ": {
+                  "runAfter": {
+                    "承認者なしを記録する": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose",
+                  "inputs": {
+                    "subject": "承認の結果: 差戻し",
+                    "notetext": "<p>承認者: @{if(empty(outputs('クレーム')?['body']?['ya_Approver']?['fullname']), '（指定なし）', replace(replace(replace(replace(string(coalesce(outputs('クレーム')?['body']?['ya_Approver']?['fullname'], '')), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), decodeUriComponent('%0A'), '<br>'))}</p>\n<p>コメント: 承認者が指定されていないか、メールアドレスが無いか、無効なユーザーです。「対応承認者」を確認して、もう一度「レビュー中」にしてください。</p>",
+                    "objectid_ya_claim@odata.bind": "/ya_claims(@{triggerOutputs()?['body/ya_claimid']})"
+                  }
+                },
+                "承認者なしを経過に残す": {
+                  "runAfter": {
+                    "承認者なしのメモ": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "CreateRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "annotations",
+                      "item": "@outputs('承認者なしのメモ')"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  },
+                  "description": "関連付けの列を引数に直接書くと、初めて取り込む環境では検証に失敗してフローがオンにならないため、オブジェクトで渡す"
+                },
+                "承認者なしを知らせる相手がいるとき": {
+                  "runAfter": {
+                    "承認者なしを経過に残す": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If",
+                  "expression": {
+                    "contains": [
+                      "@if(and(not(empty(outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['ya_Personnel']?['isdisabled'], true))), outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'], if(and(not(empty(outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['owninguser']?['isdisabled'], true))), outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'], parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')))",
+                      "@@"
+                    ]
+                  },
+                  "actions": {
+                    "承認者なしを担当者に知らせる": {
+                      "runAfter": {
+                        "承認者なしの後のクレーム": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_office365",
+                          "operationId": "SendEmailV2",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                        },
+                        "parameters": {
+                          "emailMessage/To": "@if(and(not(empty(outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['ya_Personnel']?['isdisabled'], true))), outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'], if(and(not(empty(outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['owninguser']?['isdisabled'], true))), outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'], parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')))",
+                          "emailMessage/Subject": "[クレーム管理] 差戻し: @{coalesce(outputs('クレーム')?['body']?['ya_title'], '（タイトルなし）')}",
+                          "emailMessage/Body": "<p>クレームの対応の承認の結果は「差戻し」です。対応ステータスを「対応中」に変更しました。</p><p>コメント: @{replace(replace(replace(replace(string(coalesce(outputs('承認者なしの後のクレーム')?['body']?['ya_approvalcomment'], '')), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), decodeUriComponent('%0A'), '<br>')}</p><p><a href=\"https://@{uriHost(outputs('クレーム')?['body']?['@odata.id'])}/main.aspx?pagetype=entityrecord&etn=ya_claim&id=@{triggerOutputs()?['body/ya_claimid']}\">クレームを開く</a></p>"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "承認者なしの後のクレーム": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "GetItem",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_claims",
+                          "recordId": "@triggerOutputs()?['body/ya_claimid']"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  },
+                  "else": {
+                    "actions": {}
+                  }
+                },
+                "承認者なしで終わる": {
+                  "runAfter": {
+                    "承認者なしを知らせる相手がいるとき": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Terminate",
+                  "inputs": {
+                    "runStatus": "Succeeded"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "承認を求めて待つ": {
+              "runAfter": {
+                "承認者がいないとき": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnectionWebhook",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_approvals",
+                  "operationId": "StartAndWaitForAnApproval",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_approvals"
+                },
+                "parameters": {
+                  "approvalType": "Basic",
+                  "WebhookApprovalCreationInput/title": "クレームの対応の承認: @{coalesce(outputs('クレーム')?['body']?['ya_title'], '（タイトルなし）')}",
+                  "WebhookApprovalCreationInput/assignedTo": "@{outputs('クレーム')?['body']?['ya_Approver']?['internalemailaddress']};",
+                  "WebhookApprovalCreationInput/details": "**内容**\n\n@{take(string(coalesce(outputs('クレーム')?['body']?['ya_content'], '（なし）')), 5000)}\n\n**原因**\n\n@{take(string(coalesce(outputs('クレーム')?['body']?['ya_cause'], '（なし）')), 5000)}\n\n**対応内容**\n\n@{take(string(coalesce(outputs('クレーム')?['body']?['ya_countermeasures'], '（なし）')), 5000)}",
+                  "WebhookApprovalCreationInput/itemLink": "https://@{uriHost(outputs('クレーム')?['body']?['@odata.id'])}/main.aspx?pagetype=entityrecord&etn=ya_claim&id=@{triggerOutputs()?['body/ya_claimid']}",
+                  "WebhookApprovalCreationInput/itemLinkDescription": "クレームを開く",
+                  "WebhookApprovalCreationInput/enableNotifications": true,
+                  "WebhookApprovalCreationInput/enableReassignment": true
+                },
+                "authentication": "@parameters('$authentication')"
+              },
+              "limit": {
+                "timeout": "P28D"
+              }
+            },
+            "回答の後のクレーム": {
+              "runAfter": {
+                "承認を求めて待つ": [
+                  "Succeeded",
+                  "TimedOut"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "GetItem",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_claims",
+                  "recordId": "@triggerOutputs()?['body/ya_claimid']"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "取り下げられていたとき": {
+              "runAfter": {
+                "回答の後のクレーム": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "or": [
+                  {
+                    "not": {
+                      "equals": [
+                        "@outputs('回答の後のクレーム')?['body']?['ya_countermeasuresstatus']",
+                        128240006
+                      ]
+                    }
+                  },
+                  {
+                    "not": {
+                      "equals": [
+                        "@outputs('回答の後のクレーム')?['body']?['ya_approvalrequestid']",
+                        "@workflow()?['run']?['name']"
+                      ]
+                    }
+                  }
+                ]
+              },
+              "actions": {
+                "回答を使わずに終わる": {
+                  "runAfter": {},
+                  "type": "Terminate",
+                  "inputs": {
+                    "runStatus": "Succeeded"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "回答がなかったとき": {
+              "runAfter": {
+                "取り下げられていたとき": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "equals": [
+                  "@empty(outputs('承認を求めて待つ')?['body/outcome'])",
+                  true
+                ]
+              },
+              "actions": {
+                "時間切れを記録する": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "UpdateOnlyRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_claims",
+                      "recordId": "@triggerOutputs()?['body/ya_claimid']",
+                      "item/ya_approvalresult": 128240003,
+                      "item/ya_approvalcomment": "28 日の間に承認者の回答がありませんでした。",
+                      "item/ya_approvedon": "@utcNow()",
+                      "item/ya_countermeasuresstatus": 128240004
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "時間切れのメモ": {
+                  "runAfter": {
+                    "時間切れを記録する": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose",
+                  "inputs": {
+                    "subject": "承認の結果: 差戻し",
+                    "notetext": "<p>承認者: @{if(empty(outputs('クレーム')?['body']?['ya_Approver']?['fullname']), '（指定なし）', replace(replace(replace(replace(string(coalesce(outputs('クレーム')?['body']?['ya_Approver']?['fullname'], '')), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), decodeUriComponent('%0A'), '<br>'))}</p>\n<p>コメント: 28 日の間に承認者の回答がありませんでした。</p>",
+                    "objectid_ya_claim@odata.bind": "/ya_claims(@{triggerOutputs()?['body/ya_claimid']})"
+                  }
+                },
+                "時間切れを経過に残す": {
+                  "runAfter": {
+                    "時間切れのメモ": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "CreateRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "annotations",
+                      "item": "@outputs('時間切れのメモ')"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  },
+                  "description": "関連付けの列を引数に直接書くと、初めて取り込む環境では検証に失敗してフローがオンにならないため、オブジェクトで渡す"
+                },
+                "時間切れを知らせる相手がいるとき": {
+                  "runAfter": {
+                    "時間切れを経過に残す": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If",
+                  "expression": {
+                    "contains": [
+                      "@if(and(not(empty(outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['ya_Personnel']?['isdisabled'], true))), outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'], if(and(not(empty(outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['owninguser']?['isdisabled'], true))), outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'], parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')))",
+                      "@@"
+                    ]
+                  },
+                  "actions": {
+                    "時間切れを担当者に知らせる": {
+                      "runAfter": {
+                        "時間切れの後のクレーム": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_office365",
+                          "operationId": "SendEmailV2",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                        },
+                        "parameters": {
+                          "emailMessage/To": "@if(and(not(empty(outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['ya_Personnel']?['isdisabled'], true))), outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'], if(and(not(empty(outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['owninguser']?['isdisabled'], true))), outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'], parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')))",
+                          "emailMessage/Subject": "[クレーム管理] 差戻し: @{coalesce(outputs('クレーム')?['body']?['ya_title'], '（タイトルなし）')}",
+                          "emailMessage/Body": "<p>クレームの対応の承認の結果は「差戻し」です。対応ステータスを「対応中」に変更しました。</p><p>コメント: @{replace(replace(replace(replace(string(coalesce(outputs('時間切れの後のクレーム')?['body']?['ya_approvalcomment'], '')), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), decodeUriComponent('%0A'), '<br>')}</p><p><a href=\"https://@{uriHost(outputs('クレーム')?['body']?['@odata.id'])}/main.aspx?pagetype=entityrecord&etn=ya_claim&id=@{triggerOutputs()?['body/ya_claimid']}\">クレームを開く</a></p>"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "時間切れの後のクレーム": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "GetItem",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_claims",
+                          "recordId": "@triggerOutputs()?['body/ya_claimid']"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  },
+                  "else": {
+                    "actions": {}
+                  }
+                },
+                "時間切れで終わる": {
+                  "runAfter": {
+                    "時間切れを知らせる相手がいるとき": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Terminate",
+                  "inputs": {
+                    "runStatus": "Succeeded"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "承認されなかったとき": {
+              "runAfter": {
+                "回答がなかったとき": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "not": {
+                  "equals": [
+                    "@outputs('承認を求めて待つ')?['body/outcome']",
+                    "Approve"
+                  ]
+                }
+              },
+              "actions": {
+                "却下を記録する": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "UpdateOnlyRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_claims",
+                      "recordId": "@triggerOutputs()?['body/ya_claimid']",
+                      "item/ya_approvalresult": 128240002,
+                      "item/ya_approvalcomment": "@{take(string(coalesce(first(outputs('承認を求めて待つ')?['body/responses'])?['comments'], '')), 2000)}",
+                      "item/ya_approvedon": "@utcNow()",
+                      "item/ya_countermeasuresstatus": 128240004
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "却下のメモ": {
+                  "runAfter": {
+                    "却下を記録する": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose",
+                  "inputs": {
+                    "subject": "承認の結果: 却下",
+                    "notetext": "<p>承認者: @{if(empty(outputs('クレーム')?['body']?['ya_Approver']?['fullname']), '（指定なし）', replace(replace(replace(replace(string(coalesce(outputs('クレーム')?['body']?['ya_Approver']?['fullname'], '')), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), decodeUriComponent('%0A'), '<br>'))}</p>\n<p>コメント: @{replace(replace(replace(replace(string(coalesce(take(string(coalesce(first(outputs('承認を求めて待つ')?['body/responses'])?['comments'], '')), 2000), '')), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), decodeUriComponent('%0A'), '<br>')}</p>",
+                    "objectid_ya_claim@odata.bind": "/ya_claims(@{triggerOutputs()?['body/ya_claimid']})"
+                  }
+                },
+                "却下を経過に残す": {
+                  "runAfter": {
+                    "却下のメモ": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "CreateRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "annotations",
+                      "item": "@outputs('却下のメモ')"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  },
+                  "description": "関連付けの列を引数に直接書くと、初めて取り込む環境では検証に失敗してフローがオンにならないため、オブジェクトで渡す"
+                },
+                "却下を知らせる相手がいるとき": {
+                  "runAfter": {
+                    "却下を経過に残す": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If",
+                  "expression": {
+                    "contains": [
+                      "@if(and(not(empty(outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['ya_Personnel']?['isdisabled'], true))), outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'], if(and(not(empty(outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['owninguser']?['isdisabled'], true))), outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'], parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')))",
+                      "@@"
+                    ]
+                  },
+                  "actions": {
+                    "却下を担当者に知らせる": {
+                      "runAfter": {
+                        "却下の後のクレーム": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_office365",
+                          "operationId": "SendEmailV2",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                        },
+                        "parameters": {
+                          "emailMessage/To": "@if(and(not(empty(outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['ya_Personnel']?['isdisabled'], true))), outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'], if(and(not(empty(outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['owninguser']?['isdisabled'], true))), outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'], parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')))",
+                          "emailMessage/Subject": "[クレーム管理] 却下: @{coalesce(outputs('クレーム')?['body']?['ya_title'], '（タイトルなし）')}",
+                          "emailMessage/Body": "<p>クレームの対応の承認の結果は「却下」です。対応ステータスを「対応中」に変更しました。</p><p>コメント: @{replace(replace(replace(replace(string(coalesce(outputs('却下の後のクレーム')?['body']?['ya_approvalcomment'], '')), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), decodeUriComponent('%0A'), '<br>')}</p><p><a href=\"https://@{uriHost(outputs('クレーム')?['body']?['@odata.id'])}/main.aspx?pagetype=entityrecord&etn=ya_claim&id=@{triggerOutputs()?['body/ya_claimid']}\">クレームを開く</a></p>"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "却下の後のクレーム": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "GetItem",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_claims",
+                          "recordId": "@triggerOutputs()?['body/ya_claimid']"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  },
+                  "else": {
+                    "actions": {}
+                  }
+                },
+                "却下で終わる": {
+                  "runAfter": {
+                    "却下を知らせる相手がいるとき": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Terminate",
+                  "inputs": {
+                    "runStatus": "Succeeded"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "承認を記録する": {
+              "runAfter": {
+                "承認されなかったとき": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "UpdateOnlyRecord",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_claims",
+                  "recordId": "@triggerOutputs()?['body/ya_claimid']",
+                  "item/ya_approvalresult": 128240001,
+                  "item/ya_approvalcomment": "@{take(string(coalesce(first(outputs('承認を求めて待つ')?['body/responses'])?['comments'], '')), 2000)}",
+                  "item/ya_approvedon": "@utcNow()",
+                  "item/ya_countermeasuresstatus": 128240007
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "承認のメモ": {
+              "runAfter": {
+                "承認を記録する": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": {
+                "subject": "承認の結果: 承認",
+                "notetext": "<p>承認者: @{if(empty(outputs('クレーム')?['body']?['ya_Approver']?['fullname']), '（指定なし）', replace(replace(replace(replace(string(coalesce(outputs('クレーム')?['body']?['ya_Approver']?['fullname'], '')), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), decodeUriComponent('%0A'), '<br>'))}</p>\n<p>コメント: @{replace(replace(replace(replace(string(coalesce(take(string(coalesce(first(outputs('承認を求めて待つ')?['body/responses'])?['comments'], '')), 2000), '')), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), decodeUriComponent('%0A'), '<br>')}</p>",
+                "objectid_ya_claim@odata.bind": "/ya_claims(@{triggerOutputs()?['body/ya_claimid']})"
+              }
+            },
+            "承認を経過に残す": {
+              "runAfter": {
+                "承認のメモ": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "CreateRecord",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "annotations",
+                  "item": "@outputs('承認のメモ')"
+                },
+                "authentication": "@parameters('$authentication')"
+              },
+              "description": "関連付けの列を引数に直接書くと、初めて取り込む環境では検証に失敗してフローがオンにならないため、オブジェクトで渡す"
+            },
+            "承認を知らせる相手がいるとき": {
+              "runAfter": {
+                "承認を経過に残す": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "contains": [
+                  "@if(and(not(empty(outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['ya_Personnel']?['isdisabled'], true))), outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'], if(and(not(empty(outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['owninguser']?['isdisabled'], true))), outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'], parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')))",
+                  "@@"
+                ]
+              },
+              "actions": {
+                "承認を担当者に知らせる": {
+                  "runAfter": {
+                    "承認の後のクレーム": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                    },
+                    "parameters": {
+                      "emailMessage/To": "@if(and(not(empty(outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['ya_Personnel']?['isdisabled'], true))), outputs('クレーム')?['body']?['ya_Personnel']?['internalemailaddress'], if(and(not(empty(outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'])), not(equals(outputs('クレーム')?['body']?['owninguser']?['isdisabled'], true))), outputs('クレーム')?['body']?['owninguser']?['internalemailaddress'], parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')))",
+                      "emailMessage/Subject": "[クレーム管理] 承認: @{coalesce(outputs('クレーム')?['body']?['ya_title'], '（タイトルなし）')}",
+                      "emailMessage/Body": "<p>クレームの対応の承認の結果は「承認」です。対応ステータスを「レビュー済」に変更しました。</p><p>コメント: @{replace(replace(replace(replace(string(coalesce(outputs('承認の後のクレーム')?['body']?['ya_approvalcomment'], '')), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), decodeUriComponent('%0A'), '<br>')}</p><p><a href=\"https://@{uriHost(outputs('クレーム')?['body']?['@odata.id'])}/main.aspx?pagetype=entityrecord&etn=ya_claim&id=@{triggerOutputs()?['body/ya_claimid']}\">クレームを開く</a></p>"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "承認の後のクレーム": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "GetItem",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_claims",
+                      "recordId": "@triggerOutputs()?['body/ya_claimid']"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "承認で終わる": {
+              "runAfter": {
+                "承認を知らせる相手がいるとき": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Succeeded"
+              }
+            }
+          }
+        },
+        "失敗したときの処理": {
+          "runAfter": {
+            "クレームの対応の承認の処理": [
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "管理者のメールがあるとき": {
+              "runAfter": {
+                "結果が決まっていないとき": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "contains": [
+                  "@parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')",
+                  "@@"
+                ]
+              },
+              "actions": {
+                "管理者に通知する": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                    },
+                    "parameters": {
+                      "emailMessage/To": "@parameters('Tokunaga 管理者のメール (ya_tokunaga_adminmail)')",
+                      "emailMessage/Subject": "[Tokunaga] クレームの対応の承認の処理に失敗しました",
+                      "emailMessage/Body": "<p>フロー「クレームの対応の承認」の実行に失敗しました。</p><p><a href=\"https://make.powerautomate.com/environments/@{workflow()?['tags']?['environmentName']}/flows/@{workflow()?['name']}/runs/@{workflow()?['run']?['name']}\">実行の詳細</a></p>"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "失敗で終了する": {
+              "runAfter": {
+                "管理者のメールがあるとき": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "message": "クレームの対応の承認の処理に失敗しました"
+                }
+              }
+            },
+            "失敗したクレーム": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "GetItem",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_claims",
+                  "recordId": "@triggerOutputs()?['body/ya_claimid']"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "結果が決まっていないとき": {
+              "runAfter": {
+                "失敗したクレーム": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@outputs('失敗したクレーム')?['body']?['ya_approvalrequestid']",
+                      "@workflow()?['run']?['name']"
+                    ]
+                  },
+                  {
+                    "equals": [
+                      "@outputs('失敗したクレーム')?['body']?['ya_approvalresult']",
+                      128240000
+                    ]
+                  }
+                ]
+              },
+              "actions": {
+                "失敗を記録する": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "UpdateOnlyRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_claims",
+                      "recordId": "@triggerOutputs()?['body/ya_claimid']",
+                      "item/ya_approvalresult": 128240003,
+                      "item/ya_approvalcomment": "承認の処理に失敗しました。管理者に連絡してから、もう一度「レビュー中」にしてください。",
+                      "item/ya_approvedon": "@utcNow()",
+                      "item/ya_countermeasuresstatus": 128240004
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "templateName": null
+  },
+  "schemaVersion": "1.0.0.0"
+}

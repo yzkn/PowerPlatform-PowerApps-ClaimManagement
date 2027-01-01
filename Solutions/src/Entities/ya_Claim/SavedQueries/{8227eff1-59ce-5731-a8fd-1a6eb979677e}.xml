@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<savedqueries xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <savedquery>
+    <IsCustomizable>1</IsCustomizable>
+    <CanBeDeleted>1</CanBeDeleted>
+    <isquickfindquery>0</isquickfindquery>
+    <isprivate>0</isprivate>
+    <isdefault>0</isdefault>
+    <savedqueryid>{8227eff1-59ce-5731-a8fd-1a6eb979677e}</savedqueryid>
+    <layoutxml><grid name="resultset" jump="ya_title" select="1" icon="1" preview="1"><row name="result" id="ya_claimid">
+      <cell name="ya_title" width="260" /><cell name="ya_severity" width="90" /><cell name="ya_duedate" width="110" /><cell name="ya_occurredon" width="110" /><cell name="ya_countermeasuresstatus" width="120" /><cell name="ya_account" width="150" /><cell name="ya_personnel" width="130" /><cell name="ya_approver" width="130" />
+    </row></grid></layoutxml>
+    <querytype>0</querytype>
+    <fetchxml><fetch version="1.0" mapping="logical"><entity name="ya_claim">
+      <attribute name="ya_claimid" /><attribute name="ya_title" /><attribute name="ya_severity" /><attribute name="ya_duedate" /><attribute name="ya_occurredon" /><attribute name="ya_countermeasuresstatus" /><attribute name="ya_account" /><attribute name="ya_personnel" /><attribute name="ya_approver" />
+      <filter type="and"><condition attribute="statecode" operator="eq" value="0" /><condition attribute="ya_countermeasuresstatus" operator="eq" value="128240006" /><condition attribute="ya_approver" operator="eq-userid" /></filter>
+      <order attribute="ya_duedate" descending="false" />
+    </entity></fetch></fetchxml>
+    <IntroducedVersion>1.1.0.0</IntroducedVersion>
+    <LocalizedNames><LocalizedName description="自分の承認待ちのクレーム" languagecode="1041" /></LocalizedNames>
+  </savedquery>
+</savedqueries>
